@@ -84,7 +84,7 @@ EDGE_FADE_S = 0.015      # fade cosine ở hai mép để không click
 
 # Trần số frame audio hợp lý cho MỘT chunk theo độ dài phoneme — chặn-trên đối
 # xứng với guard chặn-dưới MIN_FRAMES_PER_PHONE=0.25 bên v3_turbo_serve.engine.
-# Đo trên dataset pnnbao-ump/vi-tts-v3-finetune-mix (129,790 rows, 2026-08):
+# Đo trên dữ liệu fine-tune nội bộ (129,790 rows, 2026-08):
 # frames/ký-tự-phoneme p50=0.53, p99=1.10, p99.9=1.50; trần 24 + 2.0*len phủ
 # 99.9915% rows (11/129,790 vượt). Row rất ngắn có ratio cao vì chi phí cố định
 # (bin len<15: max 25 frames) — phần đó nằm trong slack. Chunk ngắn (1-2 từ) hay
@@ -127,6 +127,27 @@ def strip_encoder_pad_frame(codes):
     if arr.ndim == 2 and arr.shape[0] > 1 and int(arr[-1, 0]) == ENCODER_PAD_CODE:
         return arr[:-1]
     return arr
+
+
+REF_MIN_SECONDS = 3.0   # README: 3–8 s of clean speech for voice cloning
+
+
+def warn_ref_duration(n_samples: int, sr: int, max_seconds: float, logger,
+                      min_seconds: float = REF_MIN_SECONDS) -> None:
+    """Warn once per enrollment if a reference clip is too short or will be trimmed.
+    Logging only: the caller trims with the same ``n_samples > int(max_seconds * sr)`` test.
+    Durations are rounded toward the message (ceil when trimming, floor when short) so a
+    clip just past a limit never prints as sitting on it."""
+    if sr <= 0:
+        return
+    dur = n_samples / sr
+    if n_samples > int(max_seconds * sr):
+        logger.warning("Reference audio is %.1f s; only the first %g s will be used for cloning.",
+                       math.ceil(n_samples * 10 / sr) / 10, max_seconds)
+    elif min_seconds < max_seconds and dur < min_seconds:
+        logger.warning("Reference audio is only %.1f s; cloning quality may degrade "
+                       "(%g–%g s of clean speech recommended).",
+                       math.floor(n_samples * 10 / sr) / 10, min_seconds, max_seconds)
 
 
 # Codec chạy 12.5 frame/giây. Chunk rất ngắn thì công thức tuyến tính theo phoneme
